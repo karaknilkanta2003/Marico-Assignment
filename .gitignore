@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Secrets
+.env
+
+# Generated data & outputs
+backend/data/*.db
+backend/outputs/
+
+# Frontend
+node_modules/
+frontend/dist/
+
+# Editor/tooling runtime
+.github/modernize/
+
+# Assignment brief (not published)
+*.pdf
