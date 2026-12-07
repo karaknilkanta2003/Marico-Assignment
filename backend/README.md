@@ -56,3 +56,24 @@ Mathematical scoring with reason codes. Full formulas and worked examples are in
 ```bash
 python -c "from app.scoring import daily_call_list; [print(r['rank'], r['retailer_id'], r['score'], r['call_at']) for r in daily_call_list()[:10]]"
 ```
+
+## Phase 3: Order cart and quantity understanding
+The cart lives in the backend, not in Gemini's memory. One `Order` per call, bound to the retailer and
+their mapped distributor.
+
+| File | Purpose |
+|---|---|
+| `app/units.py` | Spoken quantity → whole pieces: digits, English and Hindi number words ("pandrah", "do sau"), dozens ("ek darjan", "aadha darjan"), litres/kg via pack size, "same as last time". Boxes, vague amounts, ranges and fractions return `NEEDS_CLARIFICATION`, so the agent asks instead of guessing. |
+| `app/order_state.py` | `Order`: `add_item`, `update_item` (absolute or "5 more"/"2 kam"), `remove_item`, `summary` (read-back), `confirm`, `cancel`, `snapshot`, `to_record`. Validates SKU, stock at the mapped distributor and MOQ; flags unusual quantities. |
+
+Result codes: `OK`, `EXCEEDS_STOCK` (with `available`), `OUT_OF_STOCK`, `BELOW_MOQ`, `UNKNOWN_SKU`,
+`AMBIGUOUS_SKU` (with `candidates`), `NEEDS_CLARIFICATION`, `INVALID_QUANTITY`, `ALREADY_IN_ORDER`,
+`NOT_IN_ORDER`, `EMPTY_ORDER`, `NOT_READ_BACK`, `CHANGED_SINCE_READ_BACK`, `ORDER_LOCKED`.
+
+Status flow: `DRAFT → READ_BACK → CONFIRMED` (or `CANCELLED`). Any change after the read-back returns the
+order to `DRAFT`, so `confirm()` only succeeds for exactly what the retailer last heard. Stock is re-checked
+at confirmation, and confirmed orders are saved to the `orders` / `order_items` tables.
+
+```bash
+python -c "from app.order_state import Order; o=Order('R002'); print(o.add_item('P004','ek darjan')['message']); print(o.add_item('P008',10)['message']); print(o.summary()['read_back_text'])"
+```

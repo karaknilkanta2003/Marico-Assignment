@@ -291,6 +291,13 @@ Each method returns a structured result: `OK`, `EXCEEDS_STOCK (available=40)`, `
 
 ✅ *Done when:* unit tests cover add/update/remove, the stock cap, MOQ, unknown or ambiguous SKUs, dozens, boxes, and the confirm-without-read-back block.
 
+*Implemented (Phase 3):* additions made while building:
+- `add_item` on a SKU already in the cart returns `ALREADY_IN_ORDER` instead of silently adding, so a repeated tool call can't double an order; changes go through `update_item`, which also accepts relative changes ("5 more", "2 kam").
+- `EXCEEDS_STOCK` changes nothing and returns `available`, so the agent asks the retailer (CS13) instead of auto-capping.
+- Quantities above 3× normal monthly volume are accepted but flagged `UNUSUAL_QUANTITY` and must be repeated back.
+- Stock is re-checked at `confirm()`; confirmed orders are written to `orders` / `order_items`.
+- "do" in "15 kar do" is treated as a verb, not the number 2.
+
 ---
 
 ### Phase 4: Gemini Live Agent + Function Calling (Day 2–3)
