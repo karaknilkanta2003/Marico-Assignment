@@ -78,3 +78,32 @@ at confirmation, and confirmed orders are saved to the `orders` / `order_items` 
 set PYTHONIOENCODING=utf-8          # Windows console: lets the ₹ sign print
 python -c "from app.order_state import Order; o=Order('R002'); print(o.add_item('P004','ek darjan')['message']); print(o.add_item('P008',10)['message']); print(o.summary()['read_back_text'])"
 ```
+
+## Phase 4: Agent, tools and Gemini
+"Gemini runs the conversation; the backend owns the facts." One `CallSession` per call binds the retailer,
+their distributor and the order cart on the server. Gemini (or the free mock agent) can only act through tools.
+
+| File | Purpose |
+|---|---|
+| `app/tools.py` | 20 tool declarations + `CallSession.handle(name, args)`: identity check, recommendations, product search, stock (with in-stock alternatives), add/update/remove, read-back, confirm, cross-sell offer and response, callback, complaint, escalation, do-not-call, market insight, unclear-input counter, language switch, end call. Writes callbacks, complaints, escalations, DNC, insights, orders and the call log to SQLite. |
+| `app/prompts.py` | System instruction built per call: persona, language, call flow, hard rules. Contains **no purchase history**: that comes only from `get_recommendations`, which is blocked until the shop is confirmed (CS15). |
+| `app/gemini_session.py` | `GeminiLiveCall`: Gemini Live speech-to-speech (16 kHz in / 24 kHz out, transcripts, tool calls, barge-in) for Phase 5. `GeminiTextAgent`: same prompt and tools over text chat. |
+| `app/mock_agent.py` | **Free** rule-based agent (Hindi/Hinglish/English keywords) that drives the same tools. No API key, no cost. |
+| `app/cli_call.py` | Talk to the agent in the terminal, typing as the retailer. |
+
+Safety built into the tools (not just the prompt):
+- History, recommendations and ordering are blocked until `confirm_identity`; a wrong person gets nothing.
+- `confirm_order` needs `retailer_said_yes=true` **and** an unchanged read-back; `end_call(ORDERED)` is refused
+  for an unconfirmed order, and unconfirmed carts are cancelled at the end of the call.
+- There is no discount tool at all; discount/credit requests can only be escalated.
+- Cross-sell offers only after a core item, max 2 per call, never when busy/complaining, never a declined SKU.
+- 3 unclear turns → escalate (CS18). "Don't call again" → DNC, so the retailer leaves every future call list.
+
+```bash
+set PYTHONIOENCODING=utf-8
+python -m app.cli_call R002                    # free mock agent
+python -m app.cli_call R002 --show-tools       # also show every tool call and the live cart
+python -m app.cli_call R002 --mode gemini      # Gemini text chat (needs GEMINI_API_KEY + GEMINI_TEXT_MODEL)
+```
+Try: `haan ji` → `haan bhej do` → `Saffola Active 10` → `haan` → `bas` → `nahi` → `haan`.
+All tests run offline: Gemini objects are tested with fakes, conversations with the mock agent.

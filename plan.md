@@ -365,6 +365,13 @@ async with client.aio.live.connect(model=GEMINI_LIVE_MODEL, config=config) as se
 
 ✅ *Done when:* the Sharma ji flow works end to end in text mode and writes a correct order.
 
+*Implemented (Phase 4):* changes made while building:
+- R001 Sharma Traders is on the Do-Not-Call list in the data, so the end-to-end flow is shown with R002 Modern Kirana Store; R001 is refused before dialling.
+- Extra tools beyond the table above: `confirm_identity`, `get_cross_sell_offer`, `record_offer_response`, `record_do_not_call`, `log_market_insight`, `note_unclear_input`, `switch_language` (20 in total).
+- The prompt holds no purchase history; history tools are blocked until identity is confirmed (CS15).
+- Text mode uses a normal Gemini chat with the same tools (`GEMINI_TEXT_MODEL`), since native-audio Live models may not return text.
+- A free rule-based `MockAgent` drives the same tools, so the whole flow and all tests run with no API key and no cost (`python -m app.cli_call R002`).
+
 ---
 
 ### Phase 5: FastAPI Backend, WebSocket Bridge & Outputs (Day 3)
