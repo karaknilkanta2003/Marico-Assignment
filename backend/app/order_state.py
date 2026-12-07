@@ -313,6 +313,10 @@ class Order:
     def total_value_inr(self) -> float:
         return round(sum(l.line_value_inr for l in self.lines.values()), 2)
 
+    def last_order_qty(self, sku_id: str) -> int | None:
+        """The retailer's last order quantity for a SKU (None if never bought)."""
+        return (self._history.get(sku_id) or {}).get("last_order_qty")
+
     @property
     def core_item_count(self) -> int:
         """Lines from the retailer's own needs (used by the cross-sell gate)."""
