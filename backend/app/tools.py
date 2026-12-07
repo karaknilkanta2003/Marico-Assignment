@@ -19,6 +19,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any, Callable, Iterator
 
+from . import outputs
 from . import repository as repo
 from . import scoring
 from .db import get_connection
@@ -234,6 +235,7 @@ class CallSession:
         self.tool_events: list[dict] = []
         self._listeners: list[Callable[[dict], None]] = []
         self._finishing = False
+        self.output_errors: list[str] = []
         self.order.on_change(lambda snap: self._emit({"type": "cart_update", "order": snap}))
 
     # --- infrastructure ---------------------------------------------------------------
@@ -260,7 +262,7 @@ class CallSession:
         return self.outcome is not None
 
     def on_event(self, listener: Callable[[dict], None]) -> None:
-        """Receive tool_event / cart_update / call_end events (forwarded to the browser in Phase 5)."""
+        """Receive transcript / tool_event / cart_update / call_end events (forwarded to the browser)."""
         self._listeners.append(listener)
 
     def _emit(self, event: dict) -> None:
@@ -270,7 +272,9 @@ class CallSession:
     def add_transcript(self, role: str, text: str) -> None:
         """role: 'agent' or 'retailer'."""
         if text and text.strip():
-            self.transcript.append({"at": self._now(), "role": role, "text": text.strip()})
+            line = {"at": self._now(), "role": role, "text": text.strip()}
+            self.transcript.append(line)
+            self._emit({"type": "transcript", **line, "final": True})
 
     # --- dispatch ---------------------------------------------------------------------
     def handle(self, name: str, args: dict | None = None) -> dict:
@@ -293,8 +297,10 @@ class CallSession:
             except Exception as e:  # noqa: BLE001 - a tool failure must not crash the call
                 result = {"status": "ERROR", "ok": False, "message": f"{name} failed: {e}. Apologise and retry once."}
         result.setdefault("ok", result.get("status") == "OK")
+        if name == "confirm_order" and result["ok"] and self.order.status == "CONFIRMED":
+            self._write_output(outputs.write_order, self.order.to_record())   # hand-off to the distributor OMS
         event = {"type": "tool_event", "at": self._now(), "name": name, "args": args,
-                 "status": result.get("status"), "ok": result["ok"]}
+                 "status": result.get("status"), "ok": result["ok"], "message": result.get("message")}
         self.tool_events.append(event)
         self._emit(event)
         if self._finishing:                 # end_call: save the log after its own tool event is recorded
@@ -605,7 +611,46 @@ class CallSession:
             "records": self.records, "transcript": self.transcript, "tool_events": self.tool_events,
         }
 
+    def _write_output(self, fn: Callable, *args) -> None:
+        try:
+            fn(*args)
+        except OSError as e:   # a full disk must not lose the call: SQLite already has the data
+            self.output_errors.append(f"{fn.__name__}: {e}")
+
+    def finish(self, summary: str | None = None) -> dict:
+        """End the call from the server side (the user pressed End call). Picks the outcome from what
+        happened: confirmed order > escalation > callback > no order."""
+        if self.ended:
+            return {"status": "OK", "outcome": self.outcome}
+        if self.order.status == "CONFIRMED":
+            outcome = "ORDERED"
+        elif self.records["dnc_requests"]:
+            outcome = "DO_NOT_CALL"
+        elif self.records["escalations"]:
+            outcome = "ESCALATED"
+        elif self.records["callbacks"]:
+            outcome = "CALLBACK"
+        elif self.identity_confirmed is False:
+            outcome = "WRONG_PERSON"
+        else:
+            outcome = "NO_ORDER"
+        return self.handle("end_call", {"outcome": outcome, "summary": summary or "Call ended by the user."})
+
+    def abandon(self, reason: str = "Connection lost") -> None:
+        """The browser or Gemini dropped mid-call: mark ABANDONED, keep any draft order unconfirmed."""
+        if self.ended:
+            return
+        self.outcome, self.summary = "ABANDONED", reason
+        self.ended_at = self._now()
+        self.save_call_log()
+        self._emit({"type": "call_end", "outcome": self.outcome, "order_id": self.order.order_id,
+                    "call": self.call_log()})
+
     def save_call_log(self) -> None:
+        self._save_call_log_row()
+        self._write_output(outputs.write_call_log, self.call_log())
+
+    def _save_call_log_row(self) -> None:
         with self._db() as c:
             c.execute("""INSERT OR REPLACE INTO call_logs (call_id, retailer_id, started_at, ended_at, outcome,
                              language, transcript, tool_events, cross_sell_offered, cross_sell_accepted)

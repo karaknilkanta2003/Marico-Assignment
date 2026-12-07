@@ -25,3 +25,10 @@ def conn(loaded):
     c = get_connection(loaded.db_path)
     yield c
     c.close()
+
+
+@pytest.fixture(autouse=True)
+def _outputs_to_tmp(tmp_path, monkeypatch):
+    """JSON outputs go to a per-test folder, never to backend/outputs."""
+    monkeypatch.setattr(config, "OUTPUTS_DIR", tmp_path / "outputs")
+    return tmp_path / "outputs"

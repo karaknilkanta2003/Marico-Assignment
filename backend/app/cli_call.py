@@ -13,6 +13,7 @@ import argparse
 import json
 import sys
 
+from . import outputs
 from .tools import CallSession
 
 
@@ -73,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     except (KeyboardInterrupt, EOFError):
         print()
     if not call.ended:
-        call.handle("end_call", {"outcome": "NO_ORDER", "summary": "Call ended from the terminal."})
+        call.finish("Call ended from the terminal.")
 
     log = call.call_log()
     print(f"\n--- Call {log['call_id']} ended: {log['outcome']} ---")
@@ -82,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     for kind, rows in log["records"].items():
         for row in rows:
             print(f"{kind}: {json.dumps(row, ensure_ascii=False)}")
+    print(f"JSON files written under {outputs.outputs_dir()}")
     return 0
 
 
