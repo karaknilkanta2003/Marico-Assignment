@@ -107,3 +107,53 @@ python -m app.cli_call R002 --mode gemini      # Gemini text chat (needs GEMINI_
 ```
 Try: `haan ji` → `haan bhej do` → `Saffola Active 10` → `haan` → `bas` → `nahi` → `haan`.
 All tests run offline: Gemini objects are tested with fakes, conversations with the mock agent.
+
+## Phase 5: FastAPI server, call WebSocket and outputs
+```bash
+.venv\Scripts\activate
+uvicorn app.main:app --reload --port 8000      # API docs: http://localhost:8000/docs
+```
+On first start the database is built from the Excel file if `data/marico.db` is missing.
+
+| File | Purpose |
+|---|---|
+| `app/main.py` | FastAPI app, CORS for the React dev server (`localhost:5173`), `/health` (which call modes can run). |
+| `app/routers/retailers.py` | `GET /retailers`, `GET /retailers/{id}` (profile, history, call plan), `GET /call-list`. |
+| `app/routers/orders.py` | `GET /orders`, `GET /orders/{id}`, `POST /orders` (mock distributor OMS), `GET /callbacks`, `/escalations`, `/complaints`, `/market-insights`, `/call-logs`, `/call-logs/{call_id}`. |
+| `app/ws_bridge.py` | `ws://localhost:8000/ws/call/{retailer_id}?mode=auto|live|text|mock`: one socket = one call. |
+| `app/outputs.py` | JSON hand-off files under `outputs/`. |
+
+**Call modes.** `mock` is free and always available (typed input). `text` = Gemini text chat (free AI Studio
+key + `GEMINI_TEXT_MODEL`). `live` = Gemini Live voice (key + `GEMINI_LIVE_MODEL`). `auto` picks live when
+configured, otherwise mock.
+
+**WebSocket messages**
+
+| Direction | Message |
+|---|---|
+| Browser → server | binary PCM16 16 kHz mono mic chunk (live) |
+| Browser → server | `{"type":"text","text":"..."}` typed retailer turn (any mode) |
+| Browser → server | `{"type":"control","action":"end_call"}` / `"mic_off"` |
+| Server → browser | binary PCM16 24 kHz agent audio (live) |
+| Server → browser | `call_start` (call id, mode, retailer, audio formats) |
+| Server → browser | `transcript` `{role, text, final}`: partial lines while speaking (live), then the final line |
+| Server → browser | `cart_update` `{order}`, `tool_event` `{name, args, status, ok, message}` |
+| Server → browser | `interrupted` (stop playback, barge-in), `turn_complete`, `error` `{code, message}` |
+| Server → browser | `call_end` `{outcome, order_id, call}` (full call log), then the socket closes |
+
+Refused before the call starts: Do-Not-Call retailers, unknown retailers, a mode that is not configured.
+If the browser disconnects mid-call the call is saved as `ABANDONED` and any draft order stays unconfirmed.
+If the user hangs up, the outcome is chosen from what happened (confirmed order, escalation, callback...).
+
+**Outputs** (SQLite stays the source of truth):
+```
+outputs/orders/ORD-....json        confirmed order record, written at confirmation
+outputs/callbacks/  escalations/  complaints/  market_insights/  dnc_requests/
+outputs/call_logs/CALL-....json    transcript, tool calls, outcome, cross-sell offered/accepted
+outputs/oms/ACK-....json           mock OMS acknowledgements
+```
+`POST /orders` with an order JSON is the mock distributor intake: it is `ACCEPTED` only if it matches the
+order confirmed on the call (items, quantities, billing prices, total) and stock still covers it.
+
+Try a free call without the frontend: open http://localhost:8000/docs for REST, or
+`python -m app.cli_call R002` in the terminal (this also writes the JSON files).

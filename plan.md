@@ -417,6 +417,16 @@ Callbacks, complaints and escalations are stored the same way, each with retaile
 
 ✅ *Done when:* a confirmed order appears in SQLite, JSON and `GET /orders`, and callbacks and escalations are recorded.
 
+*Implemented (Phase 5):* changes made while building:
+- The WebSocket takes `?mode=auto|live|text|mock`. `mock` (free, typed) and `text` (Gemini chat) let the browser
+  run whole calls without audio or cost; `auto` uses live voice only when `GEMINI_LIVE_MODEL` is configured.
+- Browser input also accepts `{"type":"text"}` typed turns; `cart_update` carries the full order snapshot.
+- The server sends `call_end` itself after the agent's last words, with the full call log; hanging up picks the
+  outcome from what happened; a dropped connection is saved as `ABANDONED` with the draft unconfirmed.
+- `POST /orders` (mock OMS) only accepts an order JSON that matches the confirmed order and current stock, and
+  writes an acknowledgement to `outputs/oms/`.
+- Extra read endpoints: `/complaints`, `/market-insights`, `/call-logs`, `/health`.
+
 ---
 
 ### Phase 6: React.js Frontend (Day 3–4)
