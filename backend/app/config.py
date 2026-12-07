@@ -29,6 +29,10 @@ DOCS_DIR = PROJECT_DIR / "docs"
 # --- Gemini (used from Phase 4) -------------------------------------------
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_LIVE_MODEL = os.getenv("GEMINI_LIVE_MODEL", "")
+GEMINI_TEXT_MODEL = os.getenv("GEMINI_TEXT_MODEL", "")      # text chat mode (terminal development)
+GEMINI_VOICE = os.getenv("GEMINI_VOICE", "")                # optional prebuilt voice name
+# Native-audio models detect the language themselves; set to 1 to force the retailer's language code.
+GEMINI_SET_LANGUAGE_CODE = os.getenv("GEMINI_SET_LANGUAGE_CODE", "0").strip().lower() in {"1", "true", "yes"}
 
 # --- Business constants ----------------------------------------------------
 # Stock status thresholds inferred from the data (verified by the loader):
