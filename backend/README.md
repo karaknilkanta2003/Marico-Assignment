@@ -75,5 +75,6 @@ order to `DRAFT`, so `confirm()` only succeeds for exactly what the retailer las
 at confirmation, and confirmed orders are saved to the `orders` / `order_items` tables.
 
 ```bash
+set PYTHONIOENCODING=utf-8          # Windows console: lets the ₹ sign print
 python -c "from app.order_state import Order; o=Order('R002'); print(o.add_item('P004','ek darjan')['message']); print(o.add_item('P008',10)['message']); print(o.summary()['read_back_text'])"
 ```
