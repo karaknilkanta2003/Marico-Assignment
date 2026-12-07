@@ -217,7 +217,7 @@ callback_bonus = 1 if a pending callback is due now else 0
 
 CallPriority = 0.40·min(due_ratio,2)/2 + 0.25·value_score + 0.15·segment_score
              + 0.10·lapse_score + 0.10·callback_bonus
-Call if due_ratio ≥ 0.8 OR callback_bonus = 1; sort by CallPriority desc.
+Call if due_ratio ≥ 0.8 OR lapse_score ≥ 0.7 OR callback_bonus = 1; sort by CallPriority desc.
 ```
 Exposed via `GET /call-list` → React "Today's Call List".
 

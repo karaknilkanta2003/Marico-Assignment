@@ -39,3 +39,20 @@ python -m pytest -q
 - `get_stock(distributor_id, sku_id)` / `get_stock_for_retailer(retailer_id, sku_id)`
 - `search_products(query, retailer_id=None)`: spoken product → SKU candidates, with `ambiguous`/`needs`
   flags (e.g. "Parachute small bottle" → ask pack size; "Saffola 1 litre" → Gold or Active?)
+
+## Phase 2: Recommendation engine (`app/scoring.py`)
+Mathematical scoring with reason codes. Full formulas and worked examples are in
+[`docs/business_logic.md`](../docs/business_logic.md).
+
+| Function | Decision |
+|---|---|
+| `daily_call_list(now=, days_elapsed=)` | When to call: eligible retailers ranked by priority, with call time from their window |
+| `recommend_skus(retailer_id)` | What to recommend: due, in-stock SKUs from purchase history |
+| `suggest_quantity(...)` | How much: blend of demand since last order and last order size, capped by MOQ and stock |
+| `cross_sell_candidates()` / `upsell_candidates()` / `cross_sell_allowed()` | What and when to cross-sell or trade up |
+| `escalation_decision()` / `unusual_quantity()` | When to hand over to a human |
+| `build_call_plan(retailer_id)` | Everything above for one retailer (fed to the agent's prompt in Phase 4) |
+
+```bash
+python -c "from app.scoring import daily_call_list; [print(r['rank'], r['retailer_id'], r['score'], r['call_at']) for r in daily_call_list()[:10]]"
+```
