@@ -1,0 +1,8 @@
+fastapi==0.165.2
+uvicorn[standard]==0.56.0
+google-genai==3.7.0
+pandas==3.1.2
+openpyxl==3.1.5
+pydantic==2.14.4
+python-dotenv==1.2.4
+pytest==9.2.0
