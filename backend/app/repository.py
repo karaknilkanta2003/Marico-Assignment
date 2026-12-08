@@ -225,11 +225,6 @@ def search_products(query: str, limit: int = 5, retailer_id: str | None = None,
             elif max((_fuzzy(t, n) for n in name_tokens), default=0) >= 0.8:
                 score += 2
                 name_hits += 1
-        if size is not None and p["pack_size_value"] is not None:
-            if size_unit == p["pack_size_unit"] and abs(size - p["pack_size_value"]) < 1e-6:
-                score += 4
-            else:
-                score -= 3
         if score <= 0 or not (brand_hit or name_hits):
             continue
         scored.append({**p, "match_score": round(score, 2), "_name_hits": name_hits})
@@ -241,6 +236,17 @@ def search_products(query: str, limit: int = 5, retailer_id: str | None = None,
     scored.sort(key=lambda m: (-m["match_score"], m["sku_id"]))
     best = scored[0]["match_score"]
     top = [m for m in scored if m["match_score"] == best]
+    pack_mismatch = False
+    if size is not None:
+        matching_packs = [
+            m for m in top
+            if m["pack_size_unit"] == size_unit and m["pack_size_value"] is not None
+            and abs(size - m["pack_size_value"]) < 1e-6
+        ]
+        if matching_packs:
+            top = matching_packs
+        else:
+            pack_mismatch = True
 
     # Brand-only mentions ("Parachute") shouldn't prefer a product line just for lacking extra words.
     if len(top) == 1 and scored[0]["_name_hits"] == 0 and size is None:
@@ -263,7 +269,11 @@ def search_products(query: str, limit: int = 5, retailer_id: str | None = None,
             top = [m for m in top if m["product_name"] == flagships[0]]
 
     needs, message = None, None
-    if len(top) > 1:
+    if pack_mismatch:
+        needs = "pack_size" if len({m["product_name"] for m in top}) == 1 else "product"
+        options = ", ".join(m["display_name"] for m in top[:limit])
+        message = f"The requested pack size did not match. Catalogue options: {options}. Ask which pack the retailer wants."
+    elif len(top) > 1:
         if hint in {"small", "big"} and len({m["product_name"] for m in top}) == 1:
             ordered = sorted(top, key=lambda m: m["pack_size_value"] or 0)
             pick = ordered[0] if hint == "small" else ordered[-1]

@@ -1,3 +1,5 @@
+import sqlite3
+
 import pandas as pd
 import pytest
 
@@ -79,6 +81,35 @@ def test_reload_keeps_operational_data(loaded, tmp_path):
 def test_missing_workbook_raises(tmp_path):
     with pytest.raises(DataLoadError):
         load(tmp_path / "nope.xlsx", tmp_path / "x.db", write_report=False)
+
+
+@pytest.mark.parametrize("reset", [False, True])
+def test_failed_reload_preserves_previous_snapshot(tmp_path, monkeypatch, reset):
+    from app import data_loader
+
+    db = tmp_path / "reload.db"
+    load(config.EXCEL_PATH, db, write_report=False)
+    conn = get_connection(db)
+    try:
+        with conn:
+            conn.execute("INSERT INTO orders (order_id, retailer_id, distributor_id, total_value_inr, "
+                         "confirmation_status, created_at) VALUES ('ORD-1','R002','D001',100,'CONFIRMED','now')")
+            conn.execute("UPDATE products SET product_name = 'Previous snapshot' WHERE sku_id = 'P001'")
+        write_table = data_loader._write_table
+
+        def fail_during_import(connection, table, frame, columns):
+            write_table(connection, table, frame, columns)
+            if table == "inventory":
+                raise sqlite3.IntegrityError("simulated import failure")
+
+        monkeypatch.setattr(data_loader, "_write_table", fail_during_import)
+        with pytest.raises(sqlite3.IntegrityError, match="simulated import failure"):
+            load(config.EXCEL_PATH, db, reset=reset, write_report=False)
+        assert conn.execute("SELECT product_name FROM products WHERE sku_id = 'P001'").fetchone()[0] == "Previous snapshot"
+        assert conn.execute("SELECT order_id FROM orders").fetchone()[0] == "ORD-1"
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        conn.close()
 
 
 # --- messy workbook: proves cleaning and repair rules ----------------------

@@ -17,7 +17,7 @@
 | C | Business logic (when to call, what/how much to recommend, cross-sell, escalate) | `docs/business_logic.md` |
 | D | Business impact assessment | `docs/business_impact.md` |
 | E | Future roadmap (prototype → production) | `docs/roadmap.md` |
-| – | Test results for all 20 Call_Scenarios + 6 surprise scenarios | `backend/tests/` + `docs/test_report.md` |
+| – | Test results for all 19 supplied Call_Scenarios and rehearsal of the six live surprise scenarios | `backend/tests/` + `docs/test_report.md` |
 | – | Demo video / live demo script | `docs/demo_script.md` |
 
 ---
@@ -138,7 +138,7 @@ MArico/
 │       ├── test_order_state.py
 │       ├── test_units.py
 │       ├── test_scoring.py
-│       └── test_scenarios.py     # CS01–CS20 in Gemini text mode
+│       └── test_scenarios.py     # CS01–CS19 in mock or Gemini text mode
 ├── frontend/
 │   ├── src/
 │   │   ├── App.jsx
@@ -176,10 +176,10 @@ MArico/
 - `Purchase_History`: Retailer_ID, SKU_ID, Last/Previous_Order_Quantity_Units, Average_Monthly_Quantity_Units, Days_Since_Last_Order, last order date
 - `Distributor_Inventory`: Distributor_ID, SKU_ID, **Available_Stock_Units**, Stock_Status (Available / Low stock / Out of stock), Last_Updated
 - `Retailer_Preferences`: Preferred_Calling_Window, language, Preferred_Brands, Purchase_Frequency_Days, Typical_Order_Value_INR, Cross_Sell_Opportunity, **Do_Not_Call_Flag**
-- `Call_Scenarios`: CS01–CS20 with Expected_Agent_Behaviour and Pass_Criteria (your test suite)
+- `Call_Scenarios`: CS01–CS19 with Expected_Agent_Behaviour and Pass_Criteria. The workbook README and brief list 20 scenarios.
 
 **Tasks:**
-1. `data_loader.py` (Pandas): read every sheet, strip whitespace, standardise IDs and column names to snake_case, then `df.to_sql()` into SQLite.
+1. `data_loader.py` (Pandas): read every sheet, strip whitespace, standardise IDs and column names to snake_case, then insert into the predefined SQLite schema in one transaction.
 2. Create app tables in `db.py`: `orders`, `order_items`, `callbacks`, `escalations`, `complaints`, `call_logs`.
 3. Data-quality checks. The brief says the data is "imperfect", so check for:
    - Retailers whose Distributor_ID has no inventory rows
@@ -193,7 +193,7 @@ MArico/
 - Check stock using the retailer's **mapped distributor** only.
 - **Never accept a quantity > Available_Stock_Units.**
 - Order value = qty × **Distributor_Billing_Price_INR** (MRP is reference only).
-- Saffola Gold is in 1-litre packs, so "10 litres" means 10 units.
+- Saffola Gold comes in 1-litre and 5-litre packs. Confirm the pack size before converting litres to units.
 - **Box/case conversion is NOT supplied.** The agent must ask the retailer to clarify in pieces (CS07).
 
 ✅ *Done when:* `python -m app.data_loader` builds `marico.db` and prints a data-quality summary.
@@ -284,7 +284,7 @@ Each method returns a structured result: `OK`, `EXCEEDS_STOCK (available=40)`, `
 
 **`units.py`: quantity understanding** (Gemini understands most speech; these are backend safety checks)
 - Number words in Hindi/English/Hinglish ("das", "pandrah", "ek darjan" = 12, "aadha darjan" = 6).
-- Litres: Saffola Gold → 1 unit per litre.
+- Litres: divide by the confirmed SKU's pack volume and require a whole number of units.
 - **"box"/"case"/"peti" → no conversion in the data, so the tool returns `NEEDS_CLARIFICATION` and the agent asks for pieces.**
 - Vague amounts ("thoda zyada", "a few more than last time") → **ask and never guess** (CS11).
 - Ambiguous SKU ("Parachute small bottle") → return candidates, and the agent asks for the pack size (CS12).
@@ -363,7 +363,7 @@ async with client.aio.live.connect(model=GEMINI_LIVE_MODEL, config=config) as se
 
 **4.4 Text-mode first:** open the same session with `response_modalities=["TEXT"]` (or a normal Gemini chat with the same tools) to build and debug the logic in the terminal before adding audio. Reuse this mode for automated scenario tests.
 
-✅ *Done when:* the Sharma ji flow works end to end in text mode and writes a correct order.
+✅ *Done when:* the R002 flow works end to end in Gemini text mode and writes a correct order.
 
 *Implemented (Phase 4):* changes made while building:
 - R001 Sharma Traders is on the Do-Not-Call list in the data, so the end-to-end flow is shown with R002 Modern Kirana Store; R001 is refused before dialling.
@@ -468,7 +468,7 @@ Callbacks, complaints and escalations are stored the same way, each with retaile
 
 **7.1 Unit tests (pytest):** order_state, units, scoring.
 
-**7.2 Scenario tests (`test_scenarios.py`):** run CS01–CS20 in **text mode** with the same prompt and tools. Script the retailer turns and assert the Pass_Criteria from the sheet against the DB and order state.
+**7.2 Scenario tests (`test_scenarios.py`):** run CS01–CS19 with the mock agent and repeat in Gemini text mode when configured. Script the retailer turns and assert the Pass_Criteria from the sheet against the DB and order state.
 
 | ID | Scenario | Pass criteria |
 |---|---|---|
@@ -484,7 +484,7 @@ Callbacks, complaints and escalations are stored the same way, each with retaile
 | CS10 | Wants a human | Escalation recorded |
 | CS11 | "few more than last time" | No order until clarified |
 | CS12 | "Parachute small bottle" | Pack size clarified |
-| CS13–20 | (remaining rows in sheet) | Per sheet |
+| CS13–19 | (remaining rows in sheet) | Per sheet |
 
 **7.3 Live voice rehearsal of the surprise scenarios:** Hindi→English switch, out-of-stock request, complaint about a previous order, mid-call quantity change, "10 boxes" vs "10 pieces", refusal followed by agreeing to a callback.
 
@@ -494,7 +494,7 @@ Callbacks, complaints and escalations are stored the same way, each with retaile
 
 Record results in `docs/test_report.md` (scenario, pass/fail, transcript snippet).
 
-✅ *Done when:* all 20 scenarios pass, or failures are documented with reasons.
+✅ *Done when:* all 19 supplied scenarios are evaluated, failures are documented with reasons, and the live voice rehearsal is recorded.
 
 *Implemented (Phase 7):* changes made while building:
 - The workbook has 19 scenarios (CS01-CS19), not 20. All 19 pass, plus L01-L03 (Hinglish, English, a Tamil
@@ -565,7 +565,7 @@ Record results in `docs/test_report.md` (scenario, pass/fail, transcript snippet
 2. `docs/demo_script.md` (~10 min):
    - (1 min) Problem + approach
    - (1 min) Call List: scoring and why these retailers today
-   - (4 min) Live Hindi call for R001 Sharma Traders, with recommendation, cross-sell, read-back, confirm, and the JSON on screen
+   - (4 min) Live Hindi call for R002 Modern Kirana Store, with recommendation, cross-sell, read-back, confirmation, and the JSON on screen
    - (3 min) Surprise scenarios live
    - (1 min) Architecture + scale + impact
 3. Record a backup demo video in case the network or API fails.
@@ -582,7 +582,7 @@ Record results in `docs/test_report.md` (scenario, pass/fail, transcript snippet
 | 2 | Scoring engine, order state, units + unit tests; function declarations |
 | 3 | Gemini Live session (text → audio), FastAPI WebSocket bridge, REST APIs, order outputs |
 | 4 | React UI: call list, call screen, audio worklet/player, transcript, live cart |
-| 5 | Scenario testing CS01–CS20, fixes, docs B–E |
+| 5 | Scenario testing CS01–CS19, fixes, docs B–E |
 | 6 | Polish, demo rehearsal, backup video, README |
 
 ---

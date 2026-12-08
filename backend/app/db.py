@@ -237,15 +237,14 @@ def get_connection(db_path: Path | str | None = None) -> sqlite3.Connection:
 
 
 def init_schema(conn: sqlite3.Connection, *, rebuild_master: bool = True, reset_operational: bool = False) -> None:
-    """Create tables. Optionally drop and recreate master and/or operational tables."""
-    conn.execute("PRAGMA foreign_keys = OFF")
+    """Create or rebuild tables inside the caller's transaction."""
     if rebuild_master:
         for table in MASTER_TABLES:
             conn.execute(f"DROP TABLE IF EXISTS {table}")
     if reset_operational:
         for table in OPERATIONAL_TABLES:
             conn.execute(f"DROP TABLE IF EXISTS {table}")
-    conn.executescript(MASTER_SCHEMA)
-    conn.executescript(OPERATIONAL_SCHEMA)
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.commit()
+    for schema in (MASTER_SCHEMA, OPERATIONAL_SCHEMA):
+        for statement in schema.split(";"):
+            if statement.strip():
+                conn.execute(statement)

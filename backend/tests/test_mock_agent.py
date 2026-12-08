@@ -110,6 +110,13 @@ def test_ambiguous_sku_clarified(db):                                # CS12
     assert "200 ml, 500 ml, 1 litre" in replies[-2] and items(call) == {"P001": 10}
 
 
+def test_unavailable_pack_requires_correction(db):
+    call, replies = talk(db, ["haan", "Set Wet Deodorant 500 ml 5 pieces"])
+    assert not items(call) and "150 ml" in replies[-1]
+    call, _ = talk(db, ["haan", "Set Wet Deodorant 500 ml 5 pieces", "150 ml"])
+    assert items(call) == {"P015": 5}
+
+
 def test_stock_constraint(db):                                       # CS13
     call, replies = talk(db, ["haan", "Saffola Active 10", "haan"])
     assert "sirf 6" in replies[-2] and items(call) == {"P008": 6}

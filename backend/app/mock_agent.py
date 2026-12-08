@@ -396,8 +396,10 @@ class MockAgent:
         replies = []
         for chunk, res in self._find_products(t):
             if res["ambiguous"]:
-                q = units.parse_quantity(re.sub(_PACK_RE, " ", chunk))
-                self.pending = {"type": "sku", "query": chunk, "qty": chunk if q["ok"] else None}
+                without_pack = re.sub(_PACK_RE, " ", chunk)
+                q = units.parse_quantity(without_pack)
+                query = without_pack if res["needs"] == "pack_size" else chunk
+                self.pending = {"type": "sku", "query": query, "qty": chunk if q["ok"] else None}
                 m = res["matches"]
                 if res["needs"] == "pack_size":
                     line = m[0]["product_name"]

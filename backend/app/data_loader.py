@@ -688,8 +688,9 @@ def load(excel_path: Path | None = None, db_path: Path | None = None, *, reset: 
     # --- write to SQLite ----------------------------------------------------
     conn = get_connection(db_path)
     try:
-        init_schema(conn, rebuild_master=True, reset_operational=reset)
         with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            init_schema(conn, rebuild_master=True, reset_operational=reset)
             conn.executemany("INSERT INTO distributors (distributor_id) VALUES (?)", [(d,) for d in distributor_ids])
             _write_table(conn, "products", products,
                          ["sku_id", "brand", "product_name", "pack_size", "pack_size_value", "pack_size_unit",
@@ -723,9 +724,9 @@ def load(excel_path: Path | None = None, db_path: Path | None = None, *, reset: 
             }
             conn.executemany("INSERT INTO metadata (key, value) VALUES (?, ?)", meta.items())
 
-        violations = conn.execute("PRAGMA foreign_key_check").fetchall()
-        if violations:
-            raise DataLoadError(f"Foreign-key violations after load: {[tuple(v) for v in violations][:5]}")
+            violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+            if violations:
+                raise DataLoadError(f"Foreign-key violations after load: {[tuple(v) for v in violations][:5]}")
     finally:
         conn.close()
 

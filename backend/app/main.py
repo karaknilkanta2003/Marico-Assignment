@@ -35,7 +35,9 @@ def ensure_database() -> None:
         return
     c = get_connection()
     try:
-        init_schema(c, rebuild_master=False)          # CREATE IF NOT EXISTS only: keeps all data
+        with c:
+            c.execute("BEGIN IMMEDIATE")
+            init_schema(c, rebuild_master=False)
     finally:
         c.close()
 

@@ -60,6 +60,8 @@ def test_search_resolves(conn, query, sku):
 
 
 @pytest.mark.parametrize("query,needs", [
+    ("Set Wet Deodorant 500 ml", "pack_size"),
+    ("Saffola Gold 500 g", "pack_size"),
     ("Parachute small bottle", "pack_size"),  # CS12
     ("Saffola Gold", "pack_size"),
     ("10 litre saffola gold", "pack_size"),   # 10 x 1 L or 2 x 5 L?
@@ -69,6 +71,11 @@ def test_search_resolves(conn, query, sku):
 def test_search_flags_ambiguity(conn, query, needs):
     res = repo.search_products(query, conn=conn)
     assert res["ambiguous"] is True and res["needs"] == needs and res["message"]
+
+
+def test_search_pack_size_does_not_override_named_product(conn):
+    res = repo.search_products("Saffola Gold 500 g", conn=conn)
+    assert {m["product_name"] for m in res["matches"]} == {"Saffola Gold"}
 
 
 def test_search_small_hint_and_history_flag(conn):
