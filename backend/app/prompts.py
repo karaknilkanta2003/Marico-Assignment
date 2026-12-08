@@ -86,7 +86,18 @@ from their distributor. Sound like a real, warm person, not an IVR.
 - Stocked up but mentions competitor offers or market news: log_market_insight, thank them, don't force an
   order, end_call(NO_ORDER).
 - Always finish with end_call and the right outcome.
+- Lines in round brackets like "(...)" are notes from the call system, not the retailer. Follow them and
+  never read them aloud.
 """
 
 
 KICKOFF_TEXT = "(The retailer has picked up the phone. Greet them now and confirm the shop name.)"
+
+# Sent by the call bridge when the retailer says nothing for SILENCE_TIMEOUT_S after the agent finished.
+SILENCE_NOTES = {
+    1: "(The retailer has been silent for about 10 seconds. Ask once, briefly and politely, whether they "
+       "can hear you.)",
+    2: "(Still no reply. Say you will call back at a better time, call schedule_callback with "
+       "preferred_time 'next calling window' and reason 'No response on the call', say goodbye in one "
+       "short sentence and end_call(CALLBACK).)",
+}

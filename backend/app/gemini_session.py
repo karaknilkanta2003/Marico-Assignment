@@ -16,7 +16,7 @@ import json
 from typing import Any, AsyncIterator
 
 from . import config
-from .prompts import KICKOFF_TEXT, build_system_prompt
+from .prompts import KICKOFF_TEXT, SILENCE_NOTES, build_system_prompt
 from .tools import CallSession, gemini_function_declarations
 
 INPUT_AUDIO_MIME = "audio/pcm;rate=16000"
@@ -120,6 +120,11 @@ class GeminiLiveCall:
         """Typed retailer input (debugging / accessibility)."""
         if not self.closed:
             self.call.add_transcript("retailer", text)
+            await self.session.send_realtime_input(text=text)
+
+    async def send_note(self, text: str) -> None:
+        """A call-system note to the model (e.g. silence); not part of the transcript."""
+        if not self.closed:
             await self.session.send_realtime_input(text=text)
 
     async def end_audio_stream(self) -> None:
@@ -240,3 +245,8 @@ class GeminiTextAgent:
             return ""
         self.call.add_transcript("retailer", text)
         return self._send(text)
+
+    def on_silence(self, count: int) -> str:
+        if self.call.ended:
+            return ""
+        return self._send(SILENCE_NOTES[min(count, 2)])

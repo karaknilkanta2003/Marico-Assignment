@@ -20,11 +20,19 @@ Server -> browser
     {"type": "tool_event", "name", "args", "status", "ok", "message"}
     {"type": "cart_update", "order": {...}}  live order cart
     {"type": "interrupted"} / {"type": "turn_complete"}  barge-in / end of agent turn (live)
+    {"type": "silence", "count"}             the retailer said nothing for a while; the agent re-prompts
     {"type": "error", "code", "message"}
     {"type": "call_end", "outcome", "order_id", "call": {...full call log...}}   then the socket closes
 
 The call is always saved: an explicit end, the agent's end_call, or ABANDONED on a dropped connection
 (a draft order then stays unconfirmed).
+
+Reliability:
+- Silence: if the retailer says nothing for SILENCE_TIMEOUT_S (live; TYPED_SILENCE_TIMEOUT_S when typing)
+  after the agent finished speaking, the agent asks once whether they can hear; after a second silence it
+  books a callback and ends the call (CALLBACK).
+- Agent failure (Gemini error, or no typed reply within AGENT_TURN_TIMEOUT_S): the browser gets an error,
+  a callback is booked so the retailer is not lost, and the call is saved as ABANDONED.
 """
 from __future__ import annotations
 
@@ -40,6 +48,7 @@ from . import config
 from .gemini_session import (INPUT_AUDIO_MIME, OUTPUT_SAMPLE_RATE, GeminiConfigError, GeminiLiveCall,
                              GeminiTextAgent)
 from .mock_agent import MockAgent
+from .prompts import SILENCE_NOTES
 from .tools import CallSession
 
 log = logging.getLogger(__name__)
@@ -65,6 +74,10 @@ class _Disconnected(Exception):
     pass
 
 
+class AgentFailure(Exception):
+    pass
+
+
 class CallBridge:
     """Runs one call over one accepted WebSocket."""
 
@@ -73,6 +86,8 @@ class CallBridge:
         self.loop = asyncio.get_running_loop()
         self.queue: asyncio.Queue = asyncio.Queue()
         self.client_gone = False
+        self.silences = 0                 # consecutive silent waits since the retailer last spoke
+        self.awaiting_since: float | None = None   # live: when the agent finished and started waiting
         call.on_event(self._on_call_event)
 
     # --- outbound: everything goes through one queue so frames never interleave ----------------
@@ -123,13 +138,30 @@ class CallBridge:
             self.push({"type": "error", "code": "BAD_MESSAGE", "message": f"Ignored message: {raw[:100]}"})
 
     # --- typed modes (mock / Gemini text) ---------------------------------------------------------
+    async def agent_turn(self, fn, *args) -> None:
+        """Run one blocking agent step in a worker thread, with a time limit."""
+        try:
+            await asyncio.wait_for(asyncio.to_thread(fn, *args), timeout=config.AGENT_TURN_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            raise AgentFailure(f"The agent did not reply within {config.AGENT_TURN_TIMEOUT_S:g} s.") from None
+
+    def silence(self) -> int:
+        self.silences += 1
+        self.push({"type": "silence", "count": self.silences})
+        return self.silences
+
     async def run_text(self, agent) -> None:
-        await asyncio.to_thread(agent.start)              # its line arrives as a transcript event
+        await self.agent_turn(agent.start)                # its line arrives as a transcript event
         warned = False
         while not self.call.ended:
-            kind, value = await self.receive()
+            try:
+                kind, value = await asyncio.wait_for(self.receive(), timeout=config.TYPED_SILENCE_TIMEOUT_S)
+            except asyncio.TimeoutError:
+                await self.agent_turn(agent.on_silence, self.silence())
+                continue
             if kind == "text":
-                await asyncio.to_thread(agent.respond, value)
+                self.silences = 0
+                await self.agent_turn(agent.respond, value)
             elif kind == "control" and value == "end_call":
                 self.call.finish("Call ended by the user.")
             elif kind == "audio" and not warned:
@@ -140,11 +172,14 @@ class CallBridge:
     # --- live audio mode ----------------------------------------------------------------------------
     async def run_live(self, live: GeminiLiveCall) -> None:
         async def upstream():
-            while not self.call.ended:
+            # Runs until the browser leaves or hangs up; after the agent's end_call, downstream finishes
+            # the goodbye and ends the call.
+            while True:
                 kind, value = await self.receive()
                 if kind == "audio":
                     await live.send_audio(value)
                 elif kind == "text":
+                    self.retailer_active()
                     await live.send_text(value)
                 elif value == "mic_off":
                     await live.end_audio_stream()
@@ -156,23 +191,53 @@ class CallBridge:
             async for ev in live.events():
                 t = ev["type"]
                 if t == "audio":
+                    self.awaiting_since = None
                     self.push(ev["data"])
                 elif t == "transcript":
+                    if ev["role"] == "retailer":
+                        self.retailer_active()
+                    else:
+                        self.awaiting_since = None
                     self.push(ev)                    # partial; the final line comes from the call session
                 elif t in {"interrupted", "turn_complete", "go_away"}:
+                    if t == "turn_complete" and not self.call.ended:
+                        self.awaiting_since = self.loop.time()
                     self.push({"type": t})
                 elif t == "ended":
                     return
 
+        async def watchdog():
+            step = min(0.25, config.SILENCE_TIMEOUT_S / 4)
+            while True:
+                await asyncio.sleep(step)
+                since = self.awaiting_since
+                if since is not None and not self.call.ended and \
+                        self.loop.time() - since >= config.SILENCE_TIMEOUT_S:
+                    self.awaiting_since = None          # the agent speaks again; its turn_complete restarts it
+                    await live.send_note(SILENCE_NOTES[min(self.silence(), 2)])
+
         up, down = asyncio.create_task(upstream()), asyncio.create_task(downstream())
+        dog = asyncio.create_task(watchdog())
         try:
-            done, _ = await asyncio.wait({up, down}, return_when=asyncio.FIRST_COMPLETED)
+            done, _ = await asyncio.wait({up, down, dog}, return_when=asyncio.FIRST_COMPLETED)
         finally:
-            for t in (up, down):
+            for t in (up, down, dog):
                 t.cancel()
-            await asyncio.gather(up, down, return_exceptions=True)
+            await asyncio.gather(up, down, dog, return_exceptions=True)
         for t in done:
             t.result()                               # re-raise _Disconnected / Gemini errors
+
+    def retailer_active(self) -> None:
+        self.silences = 0
+        self.awaiting_since = None
+
+    def rescue_callback(self, reason: str) -> None:
+        """The agent failed mid-call: book a callback so the sales team retries (not for DNC / wrong person)."""
+        if self.call.ended or self.call.records["dnc_requests"] or self.call.identity_confirmed is False:
+            return
+        if not self.call.records["callbacks"]:
+            self.call.handle("schedule_callback", {"preferred_time": "next calling window",
+                                                   "reason": f"Call failed: {reason}"})
 
     # --- whole call ------------------------------------------------------------------------------
     async def run(self) -> None:
@@ -198,10 +263,16 @@ class CallBridge:
         except GeminiConfigError as e:
             self.push({"type": "error", "code": "GEMINI_NOT_CONFIGURED", "message": str(e)})
             abandon_reason = f"Gemini not configured: {e}"
+        except AgentFailure as e:
+            self.push({"type": "error", "code": "AGENT_TIMEOUT", "message": f"{e} A callback has been booked."})
+            abandon_reason = str(e)
+            self.rescue_callback(abandon_reason)
         except Exception as e:  # noqa: BLE001 - never leave the call unsaved
             log.exception("Call %s failed", self.call.call_id)
-            self.push({"type": "error", "code": "AGENT_ERROR", "message": f"The agent failed: {e}"})
+            self.push({"type": "error", "code": "AGENT_ERROR",
+                       "message": f"The agent failed: {e}. A callback has been booked."})
             abandon_reason = f"Agent error: {e}"
+            self.rescue_callback(abandon_reason)
         finally:
             if not self.call.ended:
                 self.call.abandon(abandon_reason or "Call stopped before it ended.")

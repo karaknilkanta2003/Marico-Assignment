@@ -34,6 +34,11 @@ GEMINI_VOICE = os.getenv("GEMINI_VOICE", "")                # optional prebuilt 
 # Native-audio models detect the language themselves; set to 1 to force the retailer's language code.
 GEMINI_SET_LANGUAGE_CODE = os.getenv("GEMINI_SET_LANGUAGE_CODE", "0").strip().lower() in {"1", "true", "yes"}
 
+# --- Call reliability --------------------------------------------------------
+SILENCE_TIMEOUT_S = float(os.getenv("SILENCE_TIMEOUT_S", "10"))        # retailer silent after the agent spoke
+TYPED_SILENCE_TIMEOUT_S = float(os.getenv("TYPED_SILENCE_TIMEOUT_S", "90"))  # typed modes: people type slowly
+AGENT_TURN_TIMEOUT_S = float(os.getenv("AGENT_TURN_TIMEOUT_S", "30"))  # one typed-mode agent reply
+
 # --- Business constants ----------------------------------------------------
 # Stock status thresholds inferred from the data (verified by the loader):
 #   0 units -> Out of stock, 1..15 -> Low stock, >=16 -> Available
