@@ -451,6 +451,17 @@ Callbacks, complaints and escalations are stored the same way, each with retaile
 
 ✅ *Done when:* a full spoken Hindi call from the browser completes with read-back, confirmation and the order JSON shown on screen.
 
+*Implemented (Phase 6):* changes made while building:
+- An Agent selector (Auto / Live voice / Gemini text / free mock) and a typed reply box, so complete calls run in the
+  browser with no API key; live voice is used automatically once `GEMINI_LIVE_MODEL` is configured.
+- The worklet lives in `public/mic-processor.js` and only copies mic blocks; downsampling to 16 kHz happens in
+  `src/audio/pcm.js` (unit-tested, no drift between blocks).
+- Call state is a pure reducer (`src/callReducer.js`): partial live captions are replaced by the final line.
+- Extra: a Records tab (orders, callbacks, escalations, complaints, call logs), a "Send to distributor OMS"
+  button on the final order, and a Day +N control to simulate later call days.
+- Not yet verified: a spoken call with real Gemini Live (needs a key). Typed calls were checked end to end
+  against the running backend.
+
 ---
 
 ### Phase 7: Testing (Day 4–5)
