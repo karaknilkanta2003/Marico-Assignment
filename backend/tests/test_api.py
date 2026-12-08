@@ -2,24 +2,10 @@
 No network, no API key, no cost."""
 import asyncio
 import json
-import shutil
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app import config, ws_bridge
-from app.main import app
-
-
-@pytest.fixture()
-def client(loaded, tmp_path, monkeypatch, _outputs_to_tmp):
-    db = tmp_path / "api.db"
-    shutil.copy(loaded.db_path, db)
-    monkeypatch.setattr(config, "DB_PATH", db)
-    monkeypatch.setattr(config, "GEMINI_API_KEY", "")
-    with TestClient(app) as c:
-        c.outputs = _outputs_to_tmp
-        yield c
 
 
 def run_call(client, lines, retailer="R002", mode="mock", end=False):

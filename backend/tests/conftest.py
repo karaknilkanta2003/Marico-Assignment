@@ -1,3 +1,4 @@
+import shutil
 import sys
 from pathlib import Path
 
@@ -32,3 +33,17 @@ def _outputs_to_tmp(tmp_path, monkeypatch):
     """JSON outputs go to a per-test folder, never to backend/outputs."""
     monkeypatch.setattr(config, "OUTPUTS_DIR", tmp_path / "outputs")
     return tmp_path / "outputs"
+
+
+@pytest.fixture()
+def client(loaded, tmp_path, monkeypatch, _outputs_to_tmp):
+    """FastAPI test client on a private database copy, with Gemini switched off."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+    db = tmp_path / "api.db"
+    shutil.copy(loaded.db_path, db)
+    monkeypatch.setattr(config, "DB_PATH", db)
+    monkeypatch.setattr(config, "GEMINI_API_KEY", "")
+    with TestClient(app) as c:
+        c.outputs = _outputs_to_tmp
+        yield c
