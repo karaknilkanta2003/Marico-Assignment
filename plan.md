@@ -496,6 +496,19 @@ Record results in `docs/test_report.md` (scenario, pass/fail, transcript snippet
 
 ✅ *Done when:* all 20 scenarios pass, or failures are documented with reasons.
 
+*Implemented (Phase 7):* changes made while building:
+- The workbook has 19 scenarios (CS01-CS19), not 20. All 19 pass, plus L01-L03 (Hinglish, English, a Tamil
+  retailer), S01 (refuses, then agrees to a callback) and S02-S03 (silence): 25/25 with the free mock agent.
+- Scenarios live in `app/scenarios.py` so the same scripts run with the mock agent (free, in CI) or Gemini text
+  (`--mode gemini`); `scripts/make_test_report.py` regenerates `docs/test_report.md`.
+- New reliability behaviour: silence re-prompt then callback, a time limit on typed agent replies, and a callback
+  booked when the agent fails mid-call (call saved ABANDONED, draft unconfirmed).
+- Testing found and fixed three mock-agent bugs: a quantity in the next clause ("..., 10 bhej do") was missed;
+  "haan" to "anything else?" re-added earlier suggestions; a read-back correction did not repeat the summary.
+  Also "kal subah call karna" is now a callback request.
+- Still to do by hand with a Gemini key: the manual checklist at the end of `docs/test_report.md` (live voice,
+  barge-in, Tamil/Marathi/Telugu conversations) and the scenarios in Gemini mode.
+
 ---
 
 ### Phase 8: Documentation (Day 5)

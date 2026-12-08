@@ -157,3 +157,30 @@ order confirmed on the call (items, quantities, billing prices, total) and stock
 
 Try a free call without the frontend: open http://localhost:8000/docs for REST, or
 `python -m app.cli_call R002` in the terminal (this also writes the JSON files).
+
+## Phase 7: Testing
+```bash
+.venv\Scripts\python -m pytest -q                       # all backend tests (free, offline)
+.venv\Scripts\python -m app.scenarios                   # 25 call scenarios with the free mock agent
+.venv\Scripts\python scripts\make_test_report.py        # regenerate docs/test_report.md
+```
+With a Gemini key (uses your free AI Studio quota):
+```bash
+.venv\Scripts\python -m app.scenarios --mode gemini
+.venv\Scripts\python scripts\make_test_report.py --mode gemini
+set RUN_GEMINI_SCENARIOS=1 && .venv\Scripts\python -m pytest tests\test_scenarios.py -q
+```
+
+| File | What it covers |
+|---|---|
+| `app/scenarios.py` | CS01-CS19 from the workbook (the sheet has 19), L01-L03 languages (Hinglish, English, Tamil retailer), S01 refuse-then-callback, S02-S03 silence. Each runs a whole call on its own DB copy and checks the sheet's pass criteria against the call state and DB. A `None` turn = silence. |
+| `tests/test_scenarios.py` | The scenarios as pytest tests (mock always; Gemini opt-in) and a check that every sheet scenario is covered. |
+| `tests/test_reliability.py` | Silence (voice and typed), agent timeout, Gemini text and Live errors, wrong person + error, browser drop. |
+| `scripts/make_test_report.py` | Runs pytest + vitest + scenarios and writes `docs/test_report.md`, with a manual checklist for voice. |
+
+**Reliability behaviour** (in `ws_bridge.py`):
+- Silence: retailer quiet for `SILENCE_TIMEOUT_S` (10 s, voice) or `TYPED_SILENCE_TIMEOUT_S` (90 s, typed) after the
+  agent finished → the agent asks once if they can hear; a second silence → callback booked, call ends `CALLBACK`.
+- Agent failure (Gemini error, or no typed reply within `AGENT_TURN_TIMEOUT_S`) → error shown, callback booked
+  (not for do-not-call or a wrong person), call saved `ABANDONED`, draft order never confirmed.
+- Browser drop → call saved `ABANDONED`, draft order never confirmed.
