@@ -24,7 +24,8 @@ HUMAN = _R(r"(manager|sales ?rep|salesman|representative|insaan se|human|kisi (a
 LEGAL = _R(r"\b(court|legal|police|consumer forum|case kar|lawyer|vakil)\b")
 ABUSE = _R(r"\b(bakwas|bewakoof|idiot|stupid|shut up|chup|pagal)\b")
 BUSY = _R(r"(busy|baad me|baad mein|later|call back|callback|abhi time nahi|time nahi hai|phir se call|"
-          r"phir call|baad mai)")
+          r"phir call|baad mai|(kal|parso|subah|shaam|sham|tomorrow|evening|morning).{0,30}(call|phone)|"
+          r"(call|phone) (karna|karo|kar lena|kijiye|kariye))")
 COMPETITOR = _R(r"\b(competitor|dabur|bajaj|emami|patanjali|hul|cavinkare|hindustan unilever|dusri company|"
                 r"other company)\b")
 DISCOUNT = _R(r"(discount|chhoot|chhut|credit|udhaar|udhar|scheme|margin|rate kam|sasta|payment terms|"
@@ -72,6 +73,7 @@ T = {
         "offer_no": "Koi baat nahi ji.",
         "readback": "Aapka order: {text} Confirm kar doon?",
         "what_change": "Kya badalna hai ji?",
+        "what_more": "Bataiye ji, aur kya chahiye?",
         "confirmed": "Order confirm ho gaya, number {order_id}. Total {total}. Distributor jaldi deliver karega. "
                      "Dhanyavaad ji!",
         "callback": "Bilkul ji, main {when} call karungi. Dhanyavaad!",
@@ -86,6 +88,8 @@ T = {
         "escalate_unclear": "Maaf kijiye, connection theek nahi lag raha. Hamare sales representative aapko call "
                             "karenge. Dhanyavaad!",
         "legal": "Main samajh sakti hoon ji. Hamare sales manager aapse turant sampark karenge. Dhanyavaad.",
+        "silence": "Hello ji, kya aap meri awaaz sun pa rahe hain?",
+        "silence_bye": "Lagta hai abhi baat nahi ho pa rahi. Main aapko baad mein call karungi. Dhanyavaad!",
     },
     "English": {
         "who": "Sorry, is this {shop}?",
@@ -111,6 +115,7 @@ T = {
         "offer_no": "No problem.",
         "readback": "Your order: {text} Shall I confirm?",
         "what_change": "What would you like to change?",
+        "what_more": "Sure, what else would you like?",
         "confirmed": "Your order is confirmed, number {order_id}. Total {total}. The distributor will deliver soon. "
                      "Thank you!",
         "callback": "Sure, I'll call you {when}. Thank you!",
@@ -125,6 +130,8 @@ T = {
         "escalate_unclear": "Sorry, I'm having trouble understanding. Our sales representative will call you back. "
                             "Thank you!",
         "legal": "I understand. Our sales manager will contact you right away. Thank you.",
+        "silence": "Hello, can you hear me?",
+        "silence_bye": "It seems we can't talk right now. I'll call you back later. Thank you!",
     },
 }
 
@@ -146,6 +153,8 @@ class MockAgent:
         self.recs: dict[str, dict] = {}
         self.pending: dict | None = None   # waiting for qty / pack size / stock answer / alternative
         self.offer: dict | None = None
+        self.pitch_open = False            # the last question was "shall I send these?"
+        self.correcting = False            # the retailer rejected the read-back; re-read after the change
 
     # --- helpers -----------------------------------------------------------------
     def t(self, key: str, **kw) -> str:
@@ -181,6 +190,15 @@ class MockAgent:
     # --- entry points ----------------------------------------------------------------
     def start(self) -> str:
         return self.say(opening_line(self.call.retailer, self.call.language))
+
+    def on_silence(self, count: int) -> str:
+        """The retailer said nothing for a while: ask once if they can hear, then book a callback and close."""
+        if self.stage == "ENDED":
+            return ""
+        if count <= 1:
+            return self.say(self.t("silence"))
+        self.tool("schedule_callback", preferred_time="next calling window", reason="No response on the call")
+        return self.end(self.t("silence_bye"), "CALLBACK", "Retailer did not respond; callback booked.")
 
     def respond(self, text: str) -> str:
         if self.stage == "ENDED":
@@ -223,6 +241,7 @@ class MockAgent:
         if not self.pitched:
             return self.t("pitch_none")
         items = ", ".join(f"{r['display_name']} {r['suggested_qty']} piece" for r in self.pitched)
+        self.pitch_open = True
         return self.t("pitch", items=items)
 
     def _global_intents(self, t: str) -> str | None:
@@ -264,6 +283,7 @@ class MockAgent:
                                        total=_inr(res["order"]["total_value_inr"])), "ORDERED")
             return self.say(res["message"])
         self.stage = "ORDERING"
+        self.correcting = True
         return self.say(self.t("what_change"))
 
     def _offer_answer(self, t: str) -> str:
@@ -281,7 +301,21 @@ class MockAgent:
             prefix = self.t("offer_no") + " "
         return self.say(prefix + self._summary_text())
 
+    def _after_change(self, text: str) -> str:
+        """What to say after items changed: re-read the order when correcting a read-back (CS17)."""
+        self.pitch_open = False
+        if self.pending:
+            return text
+        if self.correcting:
+            self.correcting = False
+            return text + " " + self._summary_text()
+        return text + " " + self.t("anything")
+
     def _ordering(self, t: str) -> str:
+        if self.pending and self.pending["type"] == "qty" and DONE.search(t) and \
+                not units.parse_quantity(t)["ok"]:
+            self.pending = None                  # "bas" instead of a number: drop the question, wrap up
+            return self._out(self._wrap_up())
         if self.pending and self.pending["type"] in ("qty", "alt"):
             other = [r for _, r in self._find_products(re.sub(_PACK_RE, " ", t))
                      if r["matches"][0]["sku_id"] != self.pending.get("sku")]
@@ -293,8 +327,8 @@ class MockAgent:
                 return self._out(reply)
         replies = self._apply_items(t)
         if replies:
-            return self.say(" ".join(replies) + ("" if self.pending else " " + self.t("anything")))
-        if self.pitched and YES.search(t) and not NO.search(t) and not any(
+            return self.say(self._after_change(" ".join(replies)))
+        if self.pitch_open and YES.search(t) and not NO.search(t) and not any(
                 r["sku_id"] in self.call.order.lines for r in self.pitched):
             out = []
             for r in self.pitched:
@@ -302,9 +336,10 @@ class MockAgent:
                                 source="REPLENISHMENT")
                 out.append(self._result_text(res, r["display_name"]))
             self.pitched = []
-            return self.say(" ".join(out) + " " + self.t("anything"))
-        if YES.search(t) and not NO.search(t) and self.call.order.lines and not self.pitched:
-            return self._out(self._summary_text())
+            return self.say(self._after_change(" ".join(out)))
+        if YES.search(t) and not NO.search(t) and self.call.order.lines:
+            self.pitch_open = False
+            return self.say(self.t("what_more"))
         if DONE.search(t) or (NO.search(t) and self.call.order.lines):
             return self._out(self._wrap_up())
         if NOT_INTERESTED.search(t) or STOCKED.search(t) or (NO.search(t) and not self.call.order.lines):
@@ -347,6 +382,9 @@ class MockAgent:
             res = self.tool("search_product", query=chunk) if re.search(r"[a-z]{3,}", chunk) else {"matches": []}
             if res.get("matches"):
                 found.append((chunk, res))
+            elif found and units.parse_quantity(found[-1][0] and re.sub(_PACK_RE, " ", found[-1][0]))["status"] \
+                    == units.NO_QUANTITY and units.parse_quantity(chunk)["ok"]:
+                found[-1] = (f"{found[-1][0]} {chunk}", found[-1][1])   # "..., 10 bhej do"
         return found
 
     def _qty_text(self, chunk: str, product: dict | None) -> str:
@@ -398,7 +436,7 @@ class MockAgent:
             if NO.search(t) and not units.parse_quantity(t)["ok"]:
                 return self.t("anything")
             text = self._apply_one({"sku_id": p["sku"], "display_name": p["name"]}, t, qty_text=t)
-            return text + ("" if self.pending else " " + self.t("anything"))
+            return self._after_change(text)
         if p["type"] == "alt":
             if YES.search(t) and not NO.search(t):
                 self.pending = {"type": "qty", "sku": p["sku"], "name": p["name"]}
@@ -409,7 +447,7 @@ class MockAgent:
             if res.get("matches") and not res["ambiguous"]:
                 qty = p["qty"] if p["qty"] else self._qty_text(t, res["matches"][0])
                 text = self._apply_one(res["matches"][0], t, qty_text=re.sub(_PACK_RE, " ", qty))
-                return text + ("" if self.pending else " " + self.t("anything"))
+                return self._after_change(text)
             self.pending = p
             res2 = self.tool("note_unclear_input", what="pack size")
             if res2["should_escalate"]:
