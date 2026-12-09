@@ -27,13 +27,13 @@ class GeminiConfigError(RuntimeError):
     pass
 
 
-def _client(api_key: str | None = None):
+def _client(api_key: str | None = None, *, api_version: str | None = None):
     key = api_key or config.GEMINI_API_KEY
     if not key:
         raise GeminiConfigError("GEMINI_API_KEY is not set. Add a free key from https://aistudio.google.com "
                                 "to backend/.env, or use the free mock mode (--mode mock).")
     from google import genai
-    return genai.Client(api_key=key)
+    return genai.Client(api_key=key, http_options={"api_version": api_version} if api_version else None)
 
 
 def _for_model(result: dict) -> dict:
@@ -70,7 +70,8 @@ class GeminiLiveCall:
         if not self.model:
             raise GeminiConfigError("GEMINI_LIVE_MODEL is not set in backend/.env (pick a Live model available "
                                     "on your key in AI Studio).")
-        self._client = _client(api_key)
+        # Live WebSockets use the beta endpoint. Newer SDKs default to v1.
+        self._client = _client(api_key, api_version="v1beta")
         self.voice = voice or config.GEMINI_VOICE
         self.set_language_code = config.GEMINI_SET_LANGUAGE_CODE if set_language_code is None else set_language_code
         self._cm = None

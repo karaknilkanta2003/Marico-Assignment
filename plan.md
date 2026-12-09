@@ -418,8 +418,7 @@ Callbacks, complaints and escalations are stored the same way, each with retaile
 ✅ *Done when:* a confirmed order appears in SQLite, JSON and `GET /orders`, and callbacks and escalations are recorded.
 
 *Implemented (Phase 5):* changes made while building:
-- The WebSocket takes `?mode=auto|live|text|mock`. `mock` (free, typed) and `text` (Gemini chat) let the browser
-  run whole calls without audio or cost; `auto` uses live voice only when `GEMINI_LIVE_MODEL` is configured.
+- The WebSocket takes `?mode=auto|live|text|mock`. `auto` and `mock` run locally without an API key. Select `live` or `text` explicitly for Gemini tests using a Free-tier project with billing disabled.
 - Browser input also accepts `{"type":"text"}` typed turns; `cart_update` carries the full order snapshot.
 - The server sends `call_end` itself after the agent's last words, with the full call log; hanging up picks the
   outcome from what happened; a dropped connection is saved as `ABANDONED` with the draft unconfirmed.

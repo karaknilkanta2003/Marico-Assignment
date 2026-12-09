@@ -6,6 +6,7 @@ import pytest
 
 from app.db import get_connection
 from app.mock_agent import MockAgent
+from app.repository import list_retailers
 from app.tools import CallSession
 
 NOW = datetime(2026, 11, 20, 17, 5)
@@ -44,6 +45,16 @@ def items(call):
 def test_greets_and_confirms_shop(db):
     call, replies = talk(db, [])
     assert "Modern Kirana Store" in replies[0] and "Marico" in replies[0]
+
+
+def test_bengali_mock_keeps_language_after_greeting(db):
+    with get_connection(db) as conn:
+        retailer = list_retailers(language="Bengali", include_dnc=False, conn=conn)[0]
+    call, replies = talk(db, ["haa", "haa send kore din", "etukui", "na", "haa"], retailer["retailer_id"])
+    assert "Nomoshkar" in replies[0] and "Dhonnobad" in replies[1]
+    assert "Ar kichu lagbe?" in replies[2]
+    assert any("Shob miliye" in reply for reply in replies)
+    assert call.outcome == "ORDERED"
 
 
 def test_happy_path_order(db):                                       # CS01 + CS04 + CS17

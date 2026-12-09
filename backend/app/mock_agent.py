@@ -5,8 +5,8 @@ It understands simple Hindi/Hinglish/English retailer replies with keyword rules
 ordering, stock limits, clarifications, cross-sell, read-back, confirm, callbacks, escalations,
 do-not-call) can be demonstrated and tested with no API key and no cost.
 
-It is intentionally simple; the real conversation quality comes from Gemini. Replies are in Hindi
-(Hinglish) or English; other preferred languages fall back to English in mock mode.
+The mock uses Hindi (Hinglish), English and romanized Bengali reply templates.
+Other preferred languages use the localized greeting and English follow-up.
 """
 from __future__ import annotations
 
@@ -38,9 +38,9 @@ NOT_INTERESTED = _R(r"(nahi chahiye|not interested|kuch nahi chahiye|no order|or
                     r"nothing today|interest nahi|mat bhejo)")
 REMOVE = _R(r"\b(hata|hatao|remove|cancel|nikal|mat bhejo|nahi chahiye|drop)\b")
 YES = _R(r"\b(haan|haa|ha|han|haanji|yes|yeah|yep|ok|okay|theek|thik|sure|bilkul|confirm|chalega|right|"
-         r"correct|sahi|bhej do|kar do|de do|perfect|done)\b")
+         r"correct|sahi|bhej do|kar do|de do|pathiye din|kore din|perfect|done)\b")
 NO = _R(r"\b(nahi|nahin|na|no|nope|mat|galat|wrong|not)\b")
-DONE = _R(r"(\bbas\b|that'?s all|itna hi|ho gaya|enough|nothing else|aur kuch nahi|that is all|\bfinish)")
+DONE = _R(r"(\bbas\b|that'?s all|itna hi|ho gaya|enough|nothing else|aur kuch nahi|that is all|etukui|ei porjonto|\bfinish)")
 
 _EN = {"i", "the", "is", "yes", "no", "please", "send", "want", "need", "what", "this", "that", "it", "will",
        "can", "you", "me", "my", "for", "of", "to", "pieces", "have", "not", "speaking", "all", "give", "add",
@@ -49,6 +49,43 @@ _HI = {"haan", "nahi", "ji", "hai", "hain", "kar", "bhej", "chahiye", "kitne", "
        "ke", "theek", "mujhe", "abhi", "se", "hoon", "hu", "dena", "bhejo", "karo", "wala", "wali", "kya"}
 
 T = {
+    "Bengali": {
+        "who": "Maf korben, eta ki {shop}?",
+        "wrong": "Maf korben, bhul nombore phone korechi. Bhalo thakben!",
+        "pitch": "Dhonnobad! Apnar niyomito ponnyogulor stock hoyto kome esheche: {items}. Pathiye debo?",
+        "pitch_none": "Dhonnobad! Aj ki order korte chan?",
+        "added": "Thik ache, {qty} ta {name} order-e jog korechi.",
+        "updated": "Thik ache, {name} ekhon {qty} ta.",
+        "removed": "{name} order theke bad diyechi.",
+        "anything": "Ar kichu lagbe?",
+        "ask_qty": "{name} koyta pathabo?",
+        "ask_qty_last": "{name} thik koyta pathabo? Goto bar {last} ta niyechilen.",
+        "box": "Ekta box-e koyta thake, sei hisab amader kache nei. {name} koyta pathabo?",
+        "pack": "{name}-er kon pack-ta chan: {sizes}?",
+        "which": "Kon ponnyota chan? {options}",
+        "stock_short": "Distributor-er kache {name} ekhon shudhu {available} ta ache. {available} ta pathabo?",
+        "oos": "Dukkhoito, distributor-er kache ekhon {name} stock-e nei.",
+        "oos_alt": " {alt} ache, eta neben?",
+        "moq": "{name} kom pokkhe {moq} ta nite hobe. {moq} ta pathabo?",
+        "unclear": "Maf korben, bujhte parini. Ponnyer nam ar koyta lagbe, abar bolben?",
+        "offer": "Ekta poramorsho ache. Dekhar jonno {name} {qty} ta pathabo?",
+        "offer_no": "Kono oshubidha nei.",
+        "readback": "Apnar order: {text} Order-ta pakka korbo?",
+        "what_change": "Ki bodlate chan?",
+        "what_more": "Bolun, ar ki lagbe?",
+        "confirmed": "Apnar order pakka hoyeche. Order nombor {order_id}. Mot {total}. Dhonnobad!",
+        "callback": "Thik ache, {when} abar phone korbo. Dhonnobad!",
+        "human": "Thik ache, amader sales team apnake phone korbe. Dhonnobad!",
+        "discount": "Maf korben, ami chhar ba bakite dewar onumoti dite pari na. Sales manager apnake phone korben.",
+        "complaint": "Khub dukkhoito. Apnar obhijog likhe rekhechi. Amader team jogajog korbe. Aj order deben?",
+        "dnc": "Birakto korar jonno maf korben. Apnake abar phone kora hobe na. Dhonnobad.",
+        "insight": "Janabar jonno dhonnobad. Dorkar hole janaben. Bhalo thakben!",
+        "not_interested": "Kono oshubidha nei. Shomoy dewar jonno dhonnobad!",
+        "escalate_unclear": "Maf korben, thik bujhte parchi na. Amader sales team apnake abar phone korbe.",
+        "legal": "Bujhte perechi. Amader sales manager apnar songe jogajog korben.",
+        "silence": "Hello, amar kotha shunte pachchen?",
+        "silence_bye": "Mone hochche ekhon kotha bola jachche na. Pore abar phone korbo. Dhonnobad!",
+    },
     "Hindi": {
         "who": "Maaf kijiye, kya ye {shop} hai?",
         "wrong": "Maaf kijiye, galat number lag gaya. Aapka din shubh ho!",
@@ -240,7 +277,8 @@ class MockAgent:
         self.pitched = list(res.get("recommendations", []))[:3]
         if not self.pitched:
             return self.t("pitch_none")
-        items = ", ".join(f"{r['display_name']} {r['suggested_qty']} piece" for r in self.pitched)
+        unit = "ta" if self.lang == "Bengali" else "piece"
+        items = ", ".join(f"{r['display_name']} {r['suggested_qty']} {unit}" for r in self.pitched)
         self.pitch_open = True
         return self.t("pitch", items=items)
 
@@ -368,6 +406,14 @@ class MockAgent:
             self.stage = "ORDERING"
             return self.t("anything")
         self.stage = "READ_BACK"
+        if self.lang == "Bengali":
+            order = self.call.order
+            items = ", ".join(
+                f"{line.display_name} {line.quantity} ta, protita {_inr(line.unit_price_inr)}, "
+                f"ei ponnyer mot {_inr(line.line_value_inr)}"
+                for line in order.lines.values()
+            )
+            return self.t("readback", text=f"{items}. Shob miliye {_inr(order.total_value_inr)}.")
         return self.t("readback", text=res["read_back_text"])
 
     # --- item parsing ------------------------------------------------------------------

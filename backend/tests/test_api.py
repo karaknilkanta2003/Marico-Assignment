@@ -217,9 +217,9 @@ def test_live_mode_relays_audio_and_events(client, monkeypatch):
     monkeypatch.setattr(config, "GEMINI_LIVE_MODEL", "fake-live-model")
     monkeypatch.setattr(ws_bridge, "GeminiLiveCall", FakeLive)
     FakeLive.instances.clear()
-    assert client.get("/health").json()["default_mode"] == "live"
+    assert client.get("/health").json()["default_mode"] == "mock"
     frames = []
-    with client.websocket_connect("/ws/call/R002") as ws:          # mode=auto -> live
+    with client.websocket_connect("/ws/call/R002?mode=live") as ws:
         start = ws.receive_json()
         assert start["mode"] == "live" and start["audio"]["output_sample_rate"] == 24000
         ws.send_bytes(b"\x00\x00" * 320)                            # mic chunk

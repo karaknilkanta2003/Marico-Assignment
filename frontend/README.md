@@ -20,7 +20,7 @@ Backend address: `VITE_API_URL` (default `http://localhost:8000`, see `.env.exam
     record) with a button to send the order to the mock distributor OMS; the agent's tool calls.
 - **Records tab**: orders, callbacks, escalations, complaints and call logs from the REST API.
 
-**Agent** selector: *Auto* (live voice if Gemini Live is configured, otherwise the free mock),
+**Agent** selector: *Auto* (always uses the local mock),
 *Live voice*, *Typed (Gemini text)*, *Typed (free mock)*. Modes the backend cannot run are disabled.
 **Day +N** simulates calling N days after the data snapshot (changes the call list and suggestions).
 

@@ -22,7 +22,11 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173 and choose **Typed (free mock)** with retailer **R002**. This mode uses synthetic data and requires no key. For Gemini, copy `backend/.env.example` to `backend/.env`, fill in the key and model names available to your account, and restart the backend. The browser offers **Live voice** and **Typed (Gemini text)** when configured.
+Open http://localhost:5173 and select retailer **R002**. **Auto** uses the local typed mock, including when a Gemini key is configured. The app and its offline tests require no API key.
+
+## Zero-cost Gemini testing
+
+For the optional voice rehearsal and Gemini text scenarios, use a dedicated Gemini API project on the **Free tier with billing disabled**. Copy `backend/.env.example` to `backend/.env`, enter the project's key and models available on its free tier, and restart the backend. Choose **Live voice** or **Typed (Gemini text)** explicitly. Google controls quota and billing at the project level. If the quota runs out, wait for it to reset or use the local mock.
 
 ## Project documentation
 

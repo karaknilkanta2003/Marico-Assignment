@@ -124,8 +124,8 @@ On first start the database is built from the Excel file if `data/marico.db` is 
 | `app/outputs.py` | JSON hand-off files under `outputs/`. |
 
 **Call modes.** `mock` is free and always available (typed input). `text` = Gemini text chat (free AI Studio
-key + `GEMINI_TEXT_MODEL`). `live` = Gemini Live voice (key + `GEMINI_LIVE_MODEL`). `auto` picks live when
-configured, otherwise mock.
+key + `GEMINI_TEXT_MODEL`). `live` = Gemini Live voice (key + `GEMINI_LIVE_MODEL`). `auto` always runs the
+local mock. Select Gemini modes explicitly and use a Free-tier project with billing disabled.
 
 **WebSocket messages**
 

@@ -5,7 +5,7 @@ Modes (query `?mode=`):
            gets PCM16 24 kHz agent audio back as binary frames.
     text   Gemini text chat with the same tools (typed input, needs a free AI Studio key).
     mock   Free rule-based agent with the same tools (typed input, no key, no cost).
-    auto   live if Gemini Live is configured, otherwise mock (default).
+    auto   local mock (default).
 
 Browser -> server
     binary                                   mic audio chunk (live mode)
@@ -66,7 +66,7 @@ def available_modes() -> dict[str, bool]:
 
 def resolve_mode(mode: str) -> str:
     if mode == "auto":
-        return "live" if available_modes()["live"] else "mock"
+        return "mock"
     return mode
 
 

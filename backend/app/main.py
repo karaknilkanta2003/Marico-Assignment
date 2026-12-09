@@ -18,7 +18,7 @@ from . import config
 from . import repository as repo
 from .db import get_connection, init_schema
 from .routers import orders, retailers
-from .ws_bridge import available_modes
+from .ws_bridge import available_modes, resolve_mode
 from .ws_bridge import router as call_router
 
 log = logging.getLogger(__name__)
@@ -60,4 +60,4 @@ app.include_router(call_router)
 def health() -> dict:
     """Is the data loaded, and which call modes can run (mock is always free)."""
     return {"status": "ok", "as_of_date": repo.get_as_of_date(), "modes": available_modes(),
-            "default_mode": "live" if available_modes()["live"] else "mock"}
+            "default_mode": resolve_mode("auto")}
