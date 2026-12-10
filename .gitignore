@@ -20,3 +20,5 @@ frontend/dist/
 
 # Assignment brief (not published)
 *.pdf
+/plan.md
+/docs/
