@@ -148,6 +148,21 @@ def test_end_ordered_without_confirmation_is_refused(call, db):
     assert call.order.status == "CANCELLED" and rows(db, "SELECT * FROM orders") == []
 
 
+def test_confirmation_after_edit_requires_fresh_summary(call, db):
+    confirmed(call).handle("add_to_order", {"sku_id": "P004", "quantity": "10"})
+    assert call.handle("get_order_summary")["ok"]
+    assert call.handle("add_to_order", {"sku_id": "P002", "quantity": "10"})["ok"]
+    rejected = call.handle("confirm_order", {"retailer_said_yes": True})
+    assert rejected["status"] == "CHANGED_SINCE_READ_BACK"
+    assert rejected["next_tool"] == {"name": "get_order_summary", "args": {}}
+    assert rows(db, "SELECT * FROM orders") == []
+    next_tool = rejected["next_tool"]
+    summary = call.handle(next_tool["name"], next_tool["args"])
+    assert {item["sku_id"] for item in summary["order"]["items"]} == {"P004", "P002"}
+    assert call.handle("confirm_order", {"retailer_said_yes": True})["ok"]
+    assert len(rows(db, "SELECT * FROM orders")) == 1
+
+
 # --- cross-sell -------------------------------------------------------------------------------
 def test_cross_sell_only_after_core_item_and_max_two(call):                # CS14
     confirmed(call)

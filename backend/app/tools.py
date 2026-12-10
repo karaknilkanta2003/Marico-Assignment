@@ -23,7 +23,7 @@ from . import outputs
 from . import repository as repo
 from . import scoring
 from .db import get_connection
-from .order_state import Order
+from .order_state import CHANGED_SINCE_READ_BACK, NOT_READ_BACK, Order
 
 # ---------------------------------------------------------------------------
 # Function declarations (JSON Schema), registered with Gemini
@@ -81,7 +81,8 @@ TOOL_DECLARATIONS: list[dict] = [
         "Full read-back of the order with total. Read it to the retailer and ask for an explicit yes. "
         "Required before confirm_order, and again after any change."),
     _fn("confirm_order",
-        "Place the order. Only after reading back get_order_summary and hearing an explicit yes/haan.",
+        "Place the order after a fresh get_order_summary, spoken read-back, and explicit yes. "
+        "If it returns next_tool, call that tool before speaking or trying confirmation again.",
         {"retailer_said_yes": {"type": "boolean", "description": "True only if the retailer explicitly agreed "
                                                                  "to the read-back just now."}},
         ["retailer_said_yes"]),
@@ -445,6 +446,13 @@ class CallSession:
             return {"status": "NEEDS_EXPLICIT_YES", "ok": False,
                     "message": "Do not confirm. Read back the order and wait for a clear yes/haan."}
         res = self._cart_result(self.order.confirm(persist=True))
+        if res["status"] in {CHANGED_SINCE_READ_BACK, NOT_READ_BACK}:
+            res["next_tool"] = {"name": "get_order_summary", "args": {}}
+            res["message"] = (
+                "No order was placed. Your next action must be the get_order_summary tool call. "
+                "Use its returned items and total for the spoken read-back. Wait for a new explicit yes "
+                "before calling confirm_order. Speaking a summary from memory does not refresh the cart."
+            )
         if res["ok"] and res["order"]["flags"]:
             if "UNUSUAL_QUANTITY" in res["order"]["flags"]:
                 self._escalate("UNUSUAL_ORDER", "Confirmed order has a quantity above 3x normal monthly volume.")

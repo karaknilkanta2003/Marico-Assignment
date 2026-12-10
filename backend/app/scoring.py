@@ -518,7 +518,12 @@ def call_priority(retailer: dict, history: list[dict], *, max_order_value: float
 
     reasons = []
     if callback:
-        reasons.append(Reason("CALLBACK_DUE", f"Retailer asked for a callback ({callback.get('reason') or 'no reason'})."))
+        callback_reason = callback.get("reason") or ""
+        if callback_reason.startswith("Call failed:"):
+            description = "Automatic retry scheduled after a call failure."
+        else:
+            description = "Callback scheduled." if not callback_reason else f"Callback scheduled ({callback_reason})."
+        reasons.append(Reason("CALLBACK_DUE", description))
     if due_ratio >= 1:
         reasons.append(Reason("OVERDUE", f"Last order {days_since} days ago vs usual every {freq} days "
                                          f"({due_ratio:.1f}x)."))

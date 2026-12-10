@@ -40,6 +40,10 @@ REMOVE = _R(r"\b(hata|hatao|remove|cancel|nikal|mat bhejo|nahi chahiye|drop)\b")
 YES = _R(r"\b(haan|haa|ha|han|haanji|yes|yeah|yep|ok|okay|theek|thik|sure|bilkul|confirm|chalega|right|"
          r"correct|sahi|bhej do|kar do|de do|pathiye din|kore din|perfect|done)\b")
 NO = _R(r"\b(nahi|nahin|na|no|nope|mat|galat|wrong|not)\b")
+ORDER_YES = _R(r"(?:(?:haanji|haan|haa|ha|han|yes|yeah|yep|okay|ok|theek(?: hai)?|thik(?: hai)?|sure|"
+               r"bilkul|confirm(?: the order| kar dijiye)?|chalega|right|correct|sahi|bhej do|kar do|"
+               r"de do|pathiye din|kore din|done|go ahead|send it)\b[\s,.!]+)*"
+               r"(?:ji|please)?[\s,.!]*")
 DONE = _R(r"(\bbas\b|that'?s all|itna hi|ho gaya|enough|nothing else|aur kuch nahi|that is all|etukui|ei porjonto|\bfinish)")
 
 _EN = {"i", "the", "is", "yes", "no", "please", "send", "want", "need", "what", "this", "that", "it", "will",
@@ -312,9 +316,9 @@ class MockAgent:
     def _read_back(self, t: str) -> str:
         if self._has_edit(t):
             self.stage = "ORDERING"
-            replies = self._apply_items(t)
-            return self.say(" ".join(replies) + " " + self._summary_text())     # CS17: full summary again
-        if YES.search(t) and not NO.search(t):
+            self.correcting = True
+            return self.say(self._after_change(" ".join(self._apply_items(t))))
+        if YES.search(t) and ORDER_YES.fullmatch(t + " "):
             res = self.tool("confirm_order", retailer_said_yes=True)
             if res["ok"]:
                 return self.end(self.t("confirmed", order_id=res["order_id"],
@@ -337,6 +341,9 @@ class MockAgent:
         else:
             self.tool("record_offer_response", sku_id=offer["sku_id"], accepted=False)
             prefix = self.t("offer_no") + " "
+        if self.pending:
+            self.correcting = True
+            return self.say(prefix.strip())
         return self.say(prefix + self._summary_text())
 
     def _after_change(self, text: str) -> str:

@@ -133,6 +133,17 @@ def test_stock_constraint(db):                                       # CS13
     assert "sirf 6" in replies[-2] and items(call) == {"P008": 6}
 
 
+def test_stock_counteroffer_during_readback_updates_before_confirmation(db):
+    turns = ["haan", "Jasmine 10", "bas", "nahi", "Saffola Active 10", "okay send me 6"]
+    call, replies = talk(db, turns)
+    assert items(call) == {"P004": 10, "P008": 6}
+    assert "confirm" in replies[-1].lower()
+    assert count(db, "orders") == 0
+    confirmed, _ = talk(db, [*turns, "yes"])
+    assert confirmed.outcome == "ORDERED"
+    assert items(confirmed) == {"P004": 10, "P008": 6}
+
+
 def test_wrong_person_no_data(db):                                   # CS15
     call, replies = talk(db, ["nahi, ye galat number hai"])
     assert call.outcome == "WRONG_PERSON"
