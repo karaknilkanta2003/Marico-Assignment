@@ -159,3 +159,11 @@ npm.cmd run build
 ## Scaling beyond the prototype
 
 Start with a consent-based pilot in one market, then expand by distributor and language after measuring order accuracy, opt-out handling, callback completion, and cost per order. At 5 lakh attempts over a 10-hour window and three minutes per session, the system would average about 2,500 concurrent calls. A production rollout would add regional call queues, autoscaled media workers, and distributor-backed inventory reservations and order reconciliation.
+
+## Challenge documentation
+
+- [Demo script](docs/demo_script.md) for the main order flow and surprise cases.
+- [Architecture and scalability design](docs/architecture.md) for the approach to 5 lakh outlets per day.
+- [Business logic and worked examples](docs/business_logic.md) for scoring, recommendations, and escalation.
+- [Data assumptions](docs/data_assumptions.md) and [test report](docs/test_report.md) for workbook handling and validation evidence.
+- [Business impact assessment](docs/business_impact.md) and [production roadmap](docs/roadmap.md) for pilot measurement and rollout.
